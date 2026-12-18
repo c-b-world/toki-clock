@@ -287,10 +287,15 @@ $("themeGrid").innerHTML = THEME_DEFS.map(([name, bg, accent]) =>
      ${name.toUpperCase()}<span class="check">✓</span>
    </button>`).join("");
 document.querySelectorAll(".theme-option").forEach(btn => {
-  btn.onclick = () => { theme = btn.dataset.theme; applyTheme(); setThemePicker(false); };
+  const pick = e => {
+    e.stopPropagation();
+    theme = btn.dataset.theme; applyTheme(); setThemePicker(false);
+  };
+  btn.addEventListener("pointerdown", pick);
+  btn.addEventListener("click", e => { e.stopPropagation(); if (e.detail === 0) pick(e); });
 });
-document.addEventListener("click", e => {
-  if (!$("themePicker").contains(e.target) && e.target !== $("themeBtn"))
+document.addEventListener("pointerdown", e => {
+  if (!e.target.closest("#themePicker, #themeBtn"))
     setThemePicker(false);
 });
 function applyFmt(){
