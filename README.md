@@ -9,7 +9,7 @@
 - 大きく読みやすい現在時刻（秒表示はクリックで切替、12/24時間切替）
 - 日付・曜日・その年の何日目か・1日の進み具合バー
 - 時間帯に合わせてゆっくり移動するアンビエントな光
-- 4つのテーマ（Ink / Paper / Midnight / Sakura）
+- 10のテーマ（Ink / Paper / Midnight / Sakura / Matcha / Ocean / Sunset / Lavender / Sand / Mono）を一覧から選択
 - ストップウォッチ（ラップ付き）
 - タイマー（プリセット＋自由入力、終了時に音・フラッシュ・通知）
 - 世界時計（Tokyo / London / New York / Sydney）
