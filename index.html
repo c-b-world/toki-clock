@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja" data-theme="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TOKI — a quiet clock</title>
+<meta name="description" content="TOKI is a simple, beautiful clock with a stopwatch, timer, and world time.">
+<meta name="theme-color" content="#101010">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#101010; --fg:#f4f1ea; --muted:rgba(244,241,234,.52);
+    --line:rgba(244,241,234,.16); --accent:#e8b34b; --glow:rgba(232,179,75,.16);
+    --pill:rgba(244,241,234,.06);
+  }
+  html[data-theme="paper"]{
+    --bg:#f3efe6; --fg:#171512; --muted:rgba(23,21,18,.52);
+    --line:rgba(23,21,18,.16); --accent:#c24e2e; --glow:rgba(194,78,46,.13);
+    --pill:rgba(23,21,18,.05);
+  }
+  html[data-theme="midnight"]{
+    --bg:#0a1020; --fg:#e9eefc; --muted:rgba(233,238,252,.52);
+    --line:rgba(233,238,252,.16); --accent:#8fb4ff; --glow:rgba(90,130,255,.20);
+    --pill:rgba(233,238,252,.06);
+  }
+  html[data-theme="sakura"]{
+    --bg:#1d1216; --fg:#fbeef2; --muted:rgba(251,238,242,.52);
+    --line:rgba(251,238,242,.16); --accent:#f2a7bb; --glow:rgba(242,167,187,.18);
+    --pill:rgba(251,238,242,.06);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:"Inter Tight",-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    overflow:hidden; transition:background .8s ease,color .8s ease;
+    display:flex; flex-direction:column;
+    padding:max(20px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+  }
+  /* ambient glow that drifts with the hour */
+  .glow{
+    position:fixed; inset:-30vmax; pointer-events:none; z-index:0;
+    background:radial-gradient(38vmax 38vmax at var(--gx,72%) var(--gy,18%), var(--glow), transparent 65%);
+    transition:background .8s ease;
+  }
+  .grain{
+    position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.05; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  }
+  header,main,footer{position:relative; z-index:2}
+  header{display:flex; justify-content:space-between; align-items:center; gap:12px}
+  .logo{font-weight:600; letter-spacing:.34em; font-size:13px; user-select:none}
+  .logo sup{color:var(--accent); letter-spacing:0; font-size:9px}
+  .logo small{display:block; margin-top:3px; font-weight:400; letter-spacing:.22em; font-size:9px; color:var(--muted)}
+  .controls{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+  button{
+    font:inherit; color:var(--fg); background:var(--pill); border:1px solid var(--line);
+    border-radius:999px; padding:7px 14px; font-size:11px; letter-spacing:.14em;
+    cursor:pointer; transition:border-color .25s,background .25s,transform .15s; user-select:none;
+  }
+  button:hover{border-color:var(--accent)}
+  button:active{transform:scale(.96)}
+  button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  button[aria-pressed="true"]{background:var(--fg); color:var(--bg); border-color:var(--fg)}
+
+  main{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:0}
+  .date{
+    font-family:"Instrument Serif",serif; font-style:italic;
+    font-size:clamp(17px,2.6vw,26px); color:var(--muted); letter-spacing:.04em;
+  }
+  .date b{color:var(--fg); font-weight:400}
+  .display{
+    font-weight:300; line-height:.95; letter-spacing:-.035em;
+    font-size:clamp(76px,19.5vw,300px); font-variant-numeric:tabular-nums;
+    cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  .display .sec{font-size:.34em; color:var(--accent); letter-spacing:-.02em; margin-left:.08em; font-weight:400}
+  .display .ampm{font-size:.16em; letter-spacing:.3em; color:var(--muted); margin-left:.5em; vertical-align:.9em}
+  .display.no-sec .sec{display:none}
+  .colon{animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.28}}
+  @media (prefers-reduced-motion:reduce){.colon{animation:none} *{transition:none!important}}
+
+  .sub{
+    margin-top:clamp(10px,2.4vh,26px); font-size:11px; letter-spacing:.3em; color:var(--muted);
+    text-transform:uppercase; display:flex; gap:14px; flex-wrap:wrap; justify-content:center;
+  }
+  .sub .dot{color:var(--accent)}
+  .daybar{width:min(560px,78vw); height:1px; background:var(--line); margin-top:18px; position:relative}
+  .daybar i{position:absolute; left:0; top:0; height:1px; background:var(--accent); width:0%}
+  .daybar i::after{
+    content:""; position:absolute; right:-3px; top:-2.5px; width:6px; height:6px;
+    border-radius:50%; background:var(--accent);
+  }
+
+  .modes{display:flex; gap:6px; margin-top:clamp(22px,4.5vh,44px); padding:5px; border:1px solid var(--line); border-radius:999px}
+  .modes button{border-color:transparent; background:transparent; padding:8px 20px}
+  .modes button[aria-pressed="true"]{background:var(--fg); color:var(--bg)}
+
+  .panel{margin-top:20px; min-height:38px; display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap}
+  .panel[hidden]{display:none}
+  .panel .primary{background:var(--accent); border-color:var(--accent); color:#141414; font-weight:600; padding:9px 26px}
+  .panel input{
+    font:inherit; width:74px; text-align:center; color:var(--fg); background:var(--pill);
+    border:1px solid var(--line); border-radius:999px; padding:8px 10px; font-size:12px;
+  }
+  .panel input:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .laps{margin-top:14px; font-size:12px; color:var(--muted); letter-spacing:.12em; font-variant-numeric:tabular-nums; line-height:1.9; max-height:22vh; overflow:auto}
+  .laps b{color:var(--fg); font-weight:500}
+
+  footer{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+    border-top:1px solid var(--line); padding-top:16px;
+  }
+  .world{display:flex; gap:clamp(16px,4vw,44px); flex-wrap:wrap}
+  .city{font-size:10px; letter-spacing:.26em; color:var(--muted); text-transform:uppercase}
+  .city time{display:block; margin-top:4px; font-size:17px; letter-spacing:.04em; color:var(--fg); font-variant-numeric:tabular-nums; font-weight:400}
+  .hint{font-size:10px; letter-spacing:.22em; color:var(--muted); text-transform:uppercase; text-align:right; line-height:1.9}
+  .hint b{color:var(--fg); font-weight:500}
+  @media (max-width:640px){
+    .hint{display:none}
+    .display{font-size:clamp(64px,21vw,150px)}
+    footer{justify-content:center}
+    .world{justify-content:center}
+    .logo small{display:none}
+  }
+  body.done-flash{animation:flash .5s ease 6}
+  @keyframes flash{50%{background:var(--accent)}}
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header>
+  <div class="logo">TOKI<sup>®</sup><small>A QUIET CLOCK</small></div>
+  <nav class="controls" aria-label="設定">
+    <button id="themeBtn" type="button" title="テーマ切替 (T)">THEME · INK</button>
+    <button id="fmtBtn" type="button" title="12/24時間切替 (H)">24H</button>
+    <button id="wakeBtn" type="button" aria-pressed="false" title="画面を消さない">AWAKE</button>
+    <button id="fsBtn" type="button" title="全画面 (F)">FULLSCREEN</button>
+  </nav>
+</header>
+
+<main>
+  <p class="date" id="dateLine">—</p>
+  <h1 class="display" id="display" title="クリックで秒の表示切替" aria-label="現在時刻">--:--</h1>
+  <p class="sub" id="subLine"><span>TOKYO, JAPAN</span><span class="dot">●</span><span id="dayPct">DAY —%</span></p>
+  <div class="daybar" aria-hidden="true"><i id="dayFill"></i></div>
+
+  <div class="modes" role="group" aria-label="モード">
+    <button type="button" data-mode="clock" aria-pressed="true">CLOCK</button>
+    <button type="button" data-mode="stopwatch" aria-pressed="false">STOPWATCH</button>
+    <button type="button" data-mode="timer" aria-pressed="false">TIMER</button>
+  </div>
+
+  <section class="panel" id="swPanel" hidden aria-label="ストップウォッチ操作">
+    <button class="primary" id="swToggle" type="button">START</button>
+    <button id="swLap" type="button">LAP</button>
+    <button id="swReset" type="button">RESET</button>
+  </section>
+  <div class="laps" id="laps" hidden></div>
+
+  <section class="panel" id="timerPanel" hidden aria-label="タイマー操作">
+    <button type="button" data-min="1">1m</button>
+    <button type="button" data-min="3">3m</button>
+    <button type="button" data-min="5">5m</button>
+    <button type="button" data-min="10">10m</button>
+    <button type="button" data-min="25">25m</button>
+    <input id="timerMin" type="number" min="0.1" max="999" step="any" value="5" aria-label="タイマーの分数">
+    <button class="primary" id="timerToggle" type="button">START</button>
+    <button id="timerReset" type="button">RESET</button>
+  </section>
+</main>
+
+<footer>
+  <div class="world" id="world"></div>
+  <p class="hint"><b>F</b> fullscreen · <b>T</b> theme · <b>H</b> 12/24h<br>click the time to hide seconds</p>
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const store = {
+  get(k, d){ try { return localStorage.getItem("toki." + k) ?? d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem("toki." + k, v); } catch {} }
+};
+
+/* ---------- settings ---------- */
+const THEMES = ["ink", "paper", "midnight", "sakura"];
+let theme = THEMES.includes(store.get("theme")) ? store.get("theme") : "ink";
+let hour12 = store.get("hour12") === "1";
+let showSec = store.get("sec", "1") === "1";
+let mode = "clock";
+
+function applyTheme(){
+  document.documentElement.dataset.theme = theme;
+  $("themeBtn").textContent = "THEME · " + theme.toUpperCase();
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  store.set("theme", theme);
+}
+function applyFmt(){
+  $("fmtBtn").textContent = hour12 ? "12H" : "24H";
+  store.set("hour12", hour12 ? "1" : "0");
+}
+function applySec(){
+  $("display").classList.toggle("no-sec", !showSec);
+  store.set("sec", showSec ? "1" : "0");
+}
+$("themeBtn").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; applyTheme(); };
+$("fmtBtn").onclick = () => { hour12 = !hour12; applyFmt(); render(); };
+$("display").onclick = () => { if (mode === "clock") { showSec = !showSec; applySec(); } };
+$("fsBtn").onclick = toggleFullscreen;
+function toggleFullscreen(){
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+
+/* keep screen awake */
+let wakeLock = null;
+$("wakeBtn").onclick = async () => {
+  try {
+    if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+    else if ("wakeLock" in navigator) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; $("wakeBtn").setAttribute("aria-pressed", "false"); });
+    }
+  } catch { wakeLock = null; }
+  $("wakeBtn").setAttribute("aria-pressed", String(!!wakeLock));
+};
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && $("wakeBtn").getAttribute("aria-pressed") === "true" && !wakeLock && "wakeLock" in navigator) {
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+  }
+});
+
+/* ---------- world clock ---------- */
+const CITIES = [
+  ["Tokyo", "Asia/Tokyo"], ["London", "Europe/London"],
+  ["New York", "America/New_York"], ["Sydney", "Australia/Sydney"]
+];
+$("world").innerHTML = CITIES.map(([name]) =>
+  `<div class="city">${name}<time data-city="${name}">--:--</time></div>`).join("");
+function renderWorld(now){
+  document.querySelectorAll("[data-city]").forEach((el, i) => {
+    el.textContent = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit", minute: "2-digit", hour12, timeZone: CITIES[i][1]
+    }).format(now);
+  });
+}
+
+/* ---------- clock ---------- */
+const WEEK = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+function renderClock(now){
+  let h = now.getHours();
+  const ampm = h < 12 ? "AM" : "PM";
+  if (hour12) h = h % 12 || 12;
+  $("display").innerHTML =
+    `${pad(h)}<span class="colon">:</span>${pad(now.getMinutes())}` +
+    `<span class="sec">${pad(now.getSeconds())}</span>` +
+    (hour12 ? `<span class="ampm">${ampm}</span>` : "");
+  $("display").setAttribute("aria-label",
+    `現在時刻 ${now.getHours()}時${now.getMinutes()}分`);
+  const start = new Date(now.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((now - start) / 864e5);
+  $("dateLine").innerHTML =
+    `<b>${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日</b> ${WEEK[now.getDay()]} — day ${dayOfYear} of ${now.getFullYear() % 4 === 0 && (now.getFullYear() % 100 !== 0 || now.getFullYear() % 400 === 0) ? 366 : 365}`;
+  const dayMs = ((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds()) * 1000 + now.getMilliseconds();
+  const pct = dayMs / 864e5 * 100;
+  $("dayPct").textContent = `DAY ${pct.toFixed(1)}%`;
+  $("dayFill").style.width = pct + "%";
+  /* glow follows the sun: left at dawn, right at dusk, high at noon */
+  const t = dayMs / 864e5;
+  document.querySelector(".glow").style.setProperty("--gx", (12 + t * 76) + "%");
+  document.querySelector(".glow").style.setProperty("--gy", (46 - Math.sin(t * Math.PI) * 34) + "%");
+  document.title = `${pad(now.getHours())}:${pad(now.getMinutes())} — TOKI`;
+}
+
+/* ---------- stopwatch ---------- */
+const sw = { running: false, start: 0, elapsed: 0, laps: [] };
+function fmtDuration(ms, centis = true){
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600), m = Math.floor(totalSec % 3600 / 60), s = totalSec % 60;
+  const main = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  return centis ? `${main}<span class="sec">.${pad(Math.floor(ms % 1000 / 10))}</span>` : main;
+}
+function renderStopwatch(){
+  const ms = sw.elapsed + (sw.running ? performance.now() - sw.start : 0);
+  $("display").innerHTML = fmtDuration(ms);
+}
+$("swToggle").onclick = () => {
+  if (sw.running) { sw.elapsed += performance.now() - sw.start; sw.running = false; $("swToggle").textContent = "START"; }
+  else { sw.start = performance.now(); sw.running = true; $("swToggle").textContent = "PAUSE"; }
+};
+$("swLap").onclick = () => {
+  const ms = sw.elapsed + (sw.running ? performance.now() - sw.start : 0);
+  if (ms === 0) return;
+  sw.laps.unshift(ms);
+  $("laps").hidden = false;
+  $("laps").innerHTML = sw.laps.map((lap, i) => {
+    const prev = sw.laps[i + 1] ?? 0;
+    return `LAP ${sw.laps.length - i} &nbsp;<b>${fmtDuration(lap, false)}</b> &nbsp;(+${fmtDuration(lap - prev, false)})`;
+  }).join("<br>");
+};
+$("swReset").onclick = () => {
+  sw.running = false; sw.elapsed = 0; sw.laps = [];
+  $("swToggle").textContent = "START"; $("laps").hidden = true; $("laps").innerHTML = "";
+  renderStopwatch();
+};
+
+/* ---------- timer ---------- */
+const timer = { running: false, endAt: 0, remaining: 5 * 60e3, total: 5 * 60e3 };
+function setTimerMinutes(min){
+  timer.total = timer.remaining = Math.max(1, Math.round(min * 60e3));
+  timer.running = false; $("timerToggle").textContent = "START";
+  renderTimer();
+}
+function renderTimer(){
+  const ms = timer.running ? Math.max(0, timer.endAt - performance.now()) : timer.remaining;
+  $("display").innerHTML = fmtDuration(ms, ms < 60e3);
+  const pct = timer.total ? (1 - ms / timer.total) * 100 : 0;
+  $("dayFill").style.width = pct + "%";
+  $("dayPct").textContent = timer.running ? "TIMER RUNNING" : "TIMER READY";
+  if (timer.running && ms <= 0) finishTimer();
+}
+function beep(){
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35, .7].forEach(offset => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = 880; osc.type = "sine";
+      gain.gain.setValueAtTime(.0001, ctx.currentTime + offset);
+      gain.gain.exponentialRampToValueAtTime(.25, ctx.currentTime + offset + .03);
+      gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + offset + .3);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + offset); osc.stop(ctx.currentTime + offset + .32);
+    });
+  } catch {}
+}
+function finishTimer(){
+  timer.running = false; timer.remaining = 0;
+  $("timerToggle").textContent = "START";
+  document.body.classList.remove("done-flash"); void document.body.offsetWidth;
+  document.body.classList.add("done-flash");
+  beep();
+  if ("Notification" in window && Notification.permission === "granted")
+    new Notification("TOKI", { body: "タイマーが終了しました" });
+}
+$("timerToggle").onclick = () => {
+  if (timer.running) {
+    timer.remaining = Math.max(0, timer.endAt - performance.now());
+    timer.running = false; $("timerToggle").textContent = "START";
+  } else {
+    if (timer.remaining <= 0) setTimerMinutes(parseFloat($("timerMin").value) || 5);
+    timer.endAt = performance.now() + timer.remaining;
+    timer.running = true; $("timerToggle").textContent = "PAUSE";
+    if ("Notification" in window && Notification.permission === "default")
+      Notification.requestPermission().catch(() => {});
+  }
+  renderTimer();
+};
+$("timerReset").onclick = () => setTimerMinutes(parseFloat($("timerMin").value) || 5);
+document.querySelectorAll("[data-min]").forEach(btn => {
+  btn.onclick = () => { $("timerMin").value = btn.dataset.min; setTimerMinutes(+btn.dataset.min); };
+});
+$("timerMin").onchange = () => setTimerMinutes(parseFloat($("timerMin").value) || 5);
+
+/* ---------- modes ---------- */
+document.querySelectorAll("[data-mode]").forEach(btn => {
+  btn.onclick = () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b === btn)));
+    $("swPanel").hidden = mode !== "stopwatch";
+    $("timerPanel").hidden = mode !== "timer";
+    $("laps").hidden = mode !== "stopwatch" || sw.laps.length === 0;
+    $("subLine").firstElementChild.textContent =
+      mode === "clock" ? "TOKYO, JAPAN" : mode.toUpperCase();
+    render();
+  };
+});
+
+/* ---------- keyboard ---------- */
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea")) return;
+  const k = e.key.toLowerCase();
+  if (k === "f") toggleFullscreen();
+  else if (k === "t") $("themeBtn").click();
+  else if (k === "h") $("fmtBtn").click();
+  else if (k === " " && mode !== "clock") {
+    e.preventDefault();
+    (mode === "stopwatch" ? $("swToggle") : $("timerToggle")).click();
+  }
+});
+
+/* ---------- main loop ---------- */
+let lastMinute = -1;
+function render(){
+  const now = new Date();
+  if (mode === "clock") renderClock(now);
+  else if (mode === "stopwatch") renderStopwatch();
+  else renderTimer();
+  if (now.getMinutes() !== lastMinute) { lastMinute = now.getMinutes(); renderWorld(now); }
+}
+function loop(){
+  render();
+  /* align to the next frame boundary that matters: smooth for sw/timer, 200ms for clock */
+  setTimeout(loop, (mode !== "clock" && (sw.running || timer.running)) ? 31 : 200);
+}
+applyTheme(); applyFmt(); applySec(); renderWorld(new Date()); loop();
+</script>
+</body>
+</html>
